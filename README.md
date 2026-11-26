@@ -31,20 +31,28 @@ git clone <this-repo> ~/.workbuddy/skills/mcp-config-wizard
 
 详见 [SKILL.md](SKILL.md)。
 
-## 版本管理（GitHub ↔ SkillHub 对齐）
+## 发布渠道与版本管理（WorkBuddy Open 平台为唯一运营渠道）
+
+自 2026-11-26 起，**停止在 SkillHub（skillhub.cn）更新**；后续版本只在 **WorkBuddy 开放平台（open.workbuddy.cn）** 发布，并以**付费**形式提供。GitHub 仓库继续作为源码与 Apache-2.0 许可留档，不再承担分发职责。
 
 - 版本号用 SemVer（`MAJOR.MINOR.PATCH`）。
-- **GitHub tag（`vX.Y.Z`）是权威版本源**；仓库的 [CHANGELOG.md](CHANGELOG.md) 记录每次变更。
-- 发布到 **SkillHub** 时，`SKILL.md` frontmatter 的 `version` 必须与 GitHub tag 相同，保证两边一致。
-- 发版流程：① 在 `CHANGELOG.md` 加一条并改 `SKILL.md` / `skill.manifest.json` 的版本号 → ② `git tag vX.Y.Z` + `git push --tags` → ③ `skillhub publish <目录> --changelog "..."` 以同一 `X.Y.Z` 发布 / 更新。
-- 注意：SkillHub 不会自动从 GitHub 拉取版本，两边需手动对齐。
+- **GitHub tag（`vX.Y.Z`）仍是权威版本源**；仓库的 [CHANGELOG.md](CHANGELOG.md) 记录每次变更。
+- 发版流程：① 在 `CHANGELOG.md` 加一条并改 `SKILL.md` / `skill.manifest.json` 的版本号 → ② `git tag vX.Y.Z` + `git push --tags` → ③ 按下方规则打包 → ④ 在 Open 平台后台上传新版本。
+- Open 平台不会自动从 GitHub 拉取版本，需手动上传；同名版本如需替换，以平台是否允许覆盖为准。
 
-### SkillHub 发布的两个硬约束
+### Open 平台打包要求（与 SkillHub 的关键差异）
 
-1. **不能带 VCS 元文件**。`.gitattributes` / `.gitignore` 会被服务端以「不允许的文件类型」拒绝，需先把白名单文件复制到暂存目录再发布（CLI 会自动跳过 `.git/`）。
-2. **不能有无扩展名文件**。`LICENSE`、`NOTICE` 这类无后缀文件名同样被拒，故统一用 `LICENSE.txt` / `NOTICE.txt`。
+1. `SKILL.md` frontmatter 必须同时具备两套管字段：SkillHub 兼容的 `displayName` / `description`，以及 Open 平台必需的 `display_name` / `display_name_en` / `description_zh` / `description_en`（并在 `metadata` 下写 `ai.workbuddy.*` 同名字段）。缺后者会报「缺少 Skill 中文展示名」等解析错误。
+2. 包内不得包含 `.git/`、`.gitattributes`、`.gitignore`；`scripts/publish.js` / `release.sh` / `stress_test.sh` 按 `skill.manifest.json` 的 `exclude_paths` 不随包分发。
+3. `LICENSE.txt` / `NOTICE.txt` 必须保留（Apache-2.0 归属声明要求）。
 
-`skillhub publish <目录> --dry-run` 只校验 frontmatter 与打包，**不校验服务端类型白名单**，预检通过不代表能发布成功。
+### 付费上架的硬约束（操作前先确认）
+
+1. **付费方式（一次性买断 / 按月订阅）在上架后不可更改**；免费资产不能直接转付费，必须在发布时就选好模式。若 Open 平台已有免费版本，需新建付费版本而非修改旧版。
+2. 开通收款账户的前置条件：完成开发者实名认证、账号无违规记录、至少有一个已审核通过的技能/专家；之后需完成微信签约。
+3. 定价范围 1–9999 元；内测期平台服务费 1%。
+4. 个人开发者首个付费产品审核通过后，才能继续提交后续付费产品。
+5. 付费资产在云端加密运行，购买者无法下载底层提示词或反向蒸馏。
 
 ## 许可与署名
 

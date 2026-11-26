@@ -2,15 +2,25 @@
 
 版本号遵循语义化版本（SemVer：`MAJOR.MINOR.PATCH`）。
 
-**权威版本源 = GitHub tag（`vX.Y.Z`）**。发布到 WorkBuddy 技能中心时，
+**权威版本源 = GitHub tag（`vX.Y.Z`）**。发布到 WorkBuddy 开放平台（open.workbuddy.cn）时，
 **填写与 GitHub tag 完全相同的版本号**，以保证两边一致、便于后续维护。
 
 每次发版三步：
 1. 在本文档加一条对应版本的变更记录；
 2. `git tag vX.Y.Z` 并 `git push --tags`；
-3. 在 WorkBuddy 技能中心后台以同一 `X.Y.Z` 发布 / 更新。
+3. 在 WorkBuddy 开放平台后台以同一 `X.Y.Z` 发布 / 更新（付费模式在上架时选定，上架后不可更改）。
 
 ---
+
+## [1.4.7] — 2026-11-26
+
+**frontmatter 双平台兼容 + 发布渠道切换至 WorkBuddy 开放平台（付费）**
+
+- `SKILL.md` frontmatter 新增 Open 平台必需的四字段：`display_name` / `display_name_en` / `description_zh` / `description_en`，并在 `metadata` 下补 `ai.workbuddy.*` 同名字段。原有 `displayName` / `description` 保留，继续兼容历史包。
+- 修复上传到 Open 平台时「缺少 Skill 中文展示名 / 英文展示名 / 中文描述 / 英文描述」的解析失败。
+- 发布策略调整：自本版起停止在 SkillHub 更新，后续只在 open.workbuddy.cn 以付费形式发布；GitHub 继续作为源码与 Apache-2.0 许可留档。
+- `README.md` 发布渠道章节同步改写，补充 Open 平台打包规范与付费上架硬约束。
+- 功能代码无变更；发行包仍按 `skill.manifest.json` 的 `exclude_paths` 剔除维护脚本（`publish.js` / `release.sh` / `stress_test.sh`）与 VCS 元文件。
 
 ## [1.4.6] — 2026-11-07
 
