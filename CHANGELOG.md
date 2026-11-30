@@ -12,6 +12,16 @@
 
 ---
 
+## [1.4.8] — 2026-11-30
+
+**uv 缓存跨盘 junction 首次配置即预防（Windows）**
+
+- **新增 `scripts/check_uv_cache.js`**：检查 `uv cache dir` 的子目录（典型 `archive-v0`）是否被 junction / symlink 指向另一个卷；输出风险详情与建议的安全 `UV_CACHE_DIR`。退出码 `0` = 无风险，`2` = 发现跨盘链接。
+- **`scaffold_mcp.js` 在安装依赖前自动预检**：发现跨盘链接即把缓存隔离到同卷目录（默认推断为链接目标所在盘上的 `uv_cache`），同时①设置当前进程的 `UV_CACHE_DIR`（让 `uv sync` / `uvx` 安装期成功）②写入该条目的 `env.UV_CACHE_DIR`（让宿主拉起 MCP 的运行期成功）。`--uv-cache-dir <目录>` 可手动覆盖；用户 `--env` 里显式给的值优先。
+- **根因记录**（本机实测）：跨卷 rename 报 `os error 17「系统无法将文件移到不同的磁盘驱动器」`，uvx / uv sync 在 MCP 握手前退出，宿主只看到 `-32000: Connection closed`。此前 skill 只覆盖了该症状的 GBK 编码成因与 Python 版本成因，这是第三条独立成因。
+- `SKILL.md` 补充 Python 章节说明、参数纠正表两行、排错速查表两行、脚本清单，并在第 9 节提示跨机分享前删除本机 `UV_CACHE_DIR`。
+- 版本号同步至 `1.4.8`（`SKILL.md` frontmatter / metadata、`skill.manifest.json`）。
+
 ## [1.4.7] — 2026-11-26
 
 **frontmatter 双平台兼容 + 发布渠道切换至 WorkBuddy 开放平台（付费）**

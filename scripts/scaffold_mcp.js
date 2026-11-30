@@ -14,6 +14,7 @@ const path = require('path');
 const { spawnSync, spawn } = require('child_process');
 const lib = require('./lib');
 const lang = require('./lang');
+const uvCacheCheck = require('./check_uv_cache');
 const { buildSpawn } = require('./spawn-safe');
 
 function usage() {
@@ -45,6 +46,7 @@ function usage() {
   --bin <可执行文件>        直接注册一个现成的可执行程序（Go/Rust 等作者发布的 .exe，免装工具链）
   --bin-args "<参数>"       配合 --bin 传给该程序的参数（如 "--stdio"）
   --uv                      Python 条目用可移植的 "uv --directory run"（默认用 venv 绝对路径，最稳）
+  --uv-cache-dir <目录>     uv / uvx 的缓存目录。默认自动检测跨盘 junction 并隔离；可手动覆盖
   --node <node路径>         command 用的 node（默认 "node"，可移植；仅当你确知目标机 PATH 无 node 时手动传绝对路径覆盖）
   --npm-install             本地 Node 包缺 node_modules 时执行 npm install（需联网）
   --overwrite               安装目录已存在时覆盖
@@ -386,6 +388,32 @@ async function main() {
   const entries = {};
   const localMeta = {};
 
+  // uv 缓存跨盘预检：必须在 uv sync / uvx 拉包之前完成。
+  // Windows 上若缓存子目录（archive-v0）被 junction 到别的盘，uv 下载依赖时
+  // 跨卷 rename 会报 os error 17，进程在 MCP 握手前退出，宿主只看到 -32000 Connection closed。
+  let uvCacheDir = null;
+  if (a['uv-cache-dir'] === true) {
+    console.error('❌ --uv-cache-dir 需要一个目录路径');
+    process.exit(1);
+  }
+  {
+    const explicit = (typeof a['uv-cache-dir'] === 'string' && a['uv-cache-dir']) ? a['uv-cache-dir'] : null;
+    const ins = uvCacheCheck.inspect(explicit);
+    if (explicit) {
+      uvCacheDir = path.resolve(explicit);
+      console.log(`🗂️ 使用指定的 uv 缓存目录: ${uvCacheDir}`);
+    } else if (ins.risk) {
+      uvCacheDir = ins.safeDir;
+      console.warn(`⚠️ 检测到 uv 缓存跨盘链接（${ins.offenders.length} 处）：uvx / uv sync 下载依赖会报 os error 17，并在握手前退出（宿主只看到 -32000 Connection closed）`);
+      ins.offenders.forEach(o => console.warn(`   ${o.linkPath} → ${o.target} (卷 ${o.targetVolume})`));
+      console.warn(`🛠️ 已自动隔离到同卷缓存: ${uvCacheDir}（写入条目 env，安装期与运行期同时生效）`);
+    }
+    if (uvCacheDir) {
+      // 让本次安装过程的 uv sync / uvx 子进程也用同一缓存，避免安装阶段就失败。
+      process.env.UV_CACHE_DIR = uvCacheDir;
+    }
+  }
+
   try {
     if (a['from-url']) {
       if (!a.name) throw new Error('--from-url 需要 --name');
@@ -522,6 +550,19 @@ async function main() {
     logInstall({ ok: false, stage: 'build-entry', error: msg.slice(0, 500) });
     console.error('❌ ' + msg);
     process.exit(1);
+  }
+
+  // 把已选定的缓存目录写入所有 Python/uv 类 stdio 条目：
+  // 宿主拉起 MCP 时继承了旧环境变量，只在当前进程设 process.env 不足以修复运行期。
+  if (uvCacheDir) {
+    for (const e of Object.values(entries)) {
+      if (e.type !== 'stdio') continue;
+      const cmd = String(e.command || '');
+      const isUv = cmd === 'uvx' || cmd === 'uv' || cmd.includes('.venv') || /python/i.test(cmd);
+      if (!isUv) continue;
+      // 用户 --env 里显式给的 UV_CACHE_DIR 优先于自动推断。
+      e.env = { UV_CACHE_DIR: uvCacheDir, ...(e.env || {}) };
+    }
   }
 
   if (!Object.keys(entries).length) { console.error('没有可写入的条目'); process.exit(1); }

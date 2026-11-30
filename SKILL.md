@@ -7,7 +7,7 @@ display_name: MCP 一键配置向导
 display_name_en: MCP One-Click Setup Wizard
 description_zh: "生物医药研发场景的 MCP 选型、安全审查、一键配置与协议级实测验证；覆盖 stdio / streamableHttp 接入、四种鉴权形态的真对照、多 MCP 治理排错。"
 description_en: "For biopharma R&D: MCP selection, security review, one-click installation into WorkBuddy and protocol-level verification. Covers stdio and streamableHttp setup, four auth-mode comparisons, multi-MCP governance and troubleshooting."
-version: 1.4.7
+version: 1.4.8
 summary: 生物医药研发场景的 MCP 选型、安全审查、一键配置与协议级实测验证；覆盖 stdio / streamableHttp 接入、四种鉴权形态的真对照、多 MCP 治理排错。
 license: Apache-2.0
 metadata:
@@ -15,7 +15,7 @@ metadata:
   ai.workbuddy.display_name_en: MCP One-Click Setup Wizard
   ai.workbuddy.description_zh: "生物医药研发场景的 MCP 选型、安全审查、一键配置与协议级实测验证；覆盖 stdio / streamableHttp 接入、四种鉴权形态的真对照、多 MCP 治理排错。"
   ai.workbuddy.description_en: "For biopharma R&D: MCP selection, security review, one-click installation into WorkBuddy and protocol-level verification. Covers stdio and streamableHttp setup, four auth-mode comparisons, multi-MCP governance and troubleshooting."
-  ai.workbuddy.version: "1.4.7"
+  ai.workbuddy.version: "1.4.8"
 ---
 
 # MCP 一键配置向导
@@ -284,6 +284,11 @@ node scripts/scaffold_mcp.js --name <服务名> --uvx-pkg <包名> --uvx-python 
 > 🔴 **uvx 默认用「最新 Python」，这是 Windows 上 uvx 类 MCP 最常见的启动失败原因**。新版 Python（如 3.14 / 3.15）刚发布时，`pydantic-core`、`onnxruntime`、`tokenizers` 等带二进制组件的包常常还没有对应 wheel，uvx 会退化成拉 sdist 现场编译 Rust/C++，在宿主给的启动预算内必然超时，表现就是 `Failed to connect` / `Connection closed`，日志里能看到 `cargo rustc` / `maturin failed`。
 > 判定与处置：先用 `uv python list` 看本机 uv 默认版本（本机实测默认已是 3.14）；**遇到上述症状就直接加 `--uvx-python 3.12`（或任何有 wheel 的版本）重配一次**，别去怀疑 URL/令牌。
 > 另一个 Windows 专属坑：包若依赖 `onnxruntime`（如经 `fastembed` 做本地向量的服务），缺 **VC++ 2015-2022 Redistributable** 会报 `ImportError: DLL load failed while importing onnxruntime_pybind11_state`。装 `winget install Microsoft.VCRedist.2015+.x64` 即可，与 mcp.json 无关。
+>
+> 🔴 **第三个 Windows 专属坑：uv 缓存跨盘 junction（2026-11-30 实测，首次配置就会中招）**：若 `uv cache dir` 的子目录（典型 `archive-v0`）被 junction 到另一个盘，uv 下载依赖时先把临时文件写在缓存根目录、再 rename 到 `archive-v0`；Windows 的 rename 不支持跨卷，报 `os error 17「系统无法将文件移到不同的磁盘驱动器」`，`uvx` / `uv sync` 在 MCP 握手前就退出，宿主只看到 **`-32000: Connection closed`**。这与 Python 版本、令牌、URL 都无关。
+> **向导已在安装前自动处理**：`scaffold_mcp.js` 装依赖前调用 `scripts/check_uv_cache.js` 预检，发现跨盘链接即自动把缓存隔离到同卷目录（默认推断为链接目标所在盘上的 `uv_cache`），并把 `UV_CACHE_DIR` 写进该条目的 `env`——**安装期与运行期同时生效，首次配置即可规避，无需事后排错**。手动体检：`node scripts/check_uv_cache.js`（退出码 `2` = 发现跨盘链接）；手动指定：`--uv-cache-dir <目录>`。
+> **为什么必须写进条目 `env`**：只设用户级环境变量不够——宿主进程的环境变量不会热更新，拉起 MCP 子进程时仍继承旧值；写进条目才能确保运行时一定拿到。
+> **注意**：`UV_CACHE_DIR` 是本机绝对路径，分享配置给别的 Agent / 同事前请删掉该字段（见第 9 节）。
 - **默认 command 用 venv 绝对路径**（如 `.../.venv/Scripts/python.exe`），运行时不再依赖 PATH 中有 uv，最稳。
 - 验证：`node scripts/verify_mcp.js --name <服务名>` 对 Python 条目同样适用（直接 spawn venv python 做握手）。
 
@@ -313,7 +318,8 @@ node scripts/scaffold_mcp.js --name <服务名> --uvx-pkg <包名> --uvx-python 
 | 用 `--from-url` 配本地服务 | 本地进程配 `stdio`（走 `--from-dir`/`--from-zip`）；只有对方真给了 http(s) 端点才用 `--from-url` |
 | 手写 `command` 为 `npx xxx` 猜包名 | 包名必须来自用户提供的来源；**绝不猜**（铁律 1） |
 | Python 入口识别失败就放弃 | 用 `--entry server.py` 显式指定，不要改源码 |
-| uvx 类启动失败就先怀疑 key / URL | 先看日志有没有 `cargo` / `maturin`：多半是 uvx 用了最新 Python、无预编译 wheel。加 `--uvx-python 3.12` 重配 |
+| uvx 类启动失败就先怀疑 key / URL | 先看日志有没有 `cargo` / `maturin`（Python 版本问题，加 `--uvx-python 3.12`）或 `os error 17`（缓存跨盘，跑 `check_uv_cache.js`）；两者都不要用改 URL / 换令牌去试 |
+| 看到 `os error 17` 就以为磁盘坏了要迁数据 | 不需要迁数据。向导会自动把缓存隔离到同卷目录；手动覆盖用 `--uv-cache-dir <同卷目录>` |
 | 服务名随手写（带空格 / 中文 / 斜杠） | 只允许字母、数字、点、下划线、连字符；脚本会直接拒绝并给出建议名，别绕过 |
 | Go/Rust 包缺工具链 → 直接叫用户"装 Go 再重跑" | **禁止**。先走 `--bin` 注册作者发布的现成程序（免装环境）；装工具链是最后一条且要说明"需 IT 出手" |
 | 拿到现成 `.exe` 后再跑 `--from-dir` | 已经有机可执行文件就直接 `--bin "<exe 路径>"`，不必再复制源码 |
@@ -449,6 +455,8 @@ node scripts/probe_mcp_http.js --url "https://h/mcp?apikey=x" # URL 参数型，
 | `tools/call` 返回 200、内容里却是 `isError: true` | 业务错误被包在 `result` 里（参数错 / 无权限 / 无额度），协议层"成功" | 看 `_meta.error_code` 与提示文案；核对参数名与取值口径。**这种不能算"配好了"** |
 | 远端首次调用超时、第二次就好 | 服务端冷启动 | 重试一次再判断，别急着改配置 |
 | uvx 类首次连接失败，日志里有 `cargo rustc` / `maturin failed` | uvx 用了最新 Python（3.14/3.15），依赖包尚无预编译 wheel → 退化成源码编译、超时 | 加 `--uvx-python 3.12` 重配；先 `uv python list` 确认默认版本。改完记得重启让新条目生效 |
+| `uvx` / `uv sync` 报 `Failed to rename ... os error 17`（系统无法将文件移到不同的磁盘驱动器），或只看到 `-32000: Connection closed` 但 stderr 有 `download` | uv 缓存子目录（典型 `archive-v0`）被 junction 到另一个盘，跨卷 rename 失败。**不是 uvx 坏、不是 Python 版本、不是配置写错** | `node scripts/check_uv_cache.js` 确认（退出码 2）；重配时向导自动隔离并注入 `UV_CACHE_DIR`，或显式 `--uv-cache-dir <同卷目录>`。已写进 `mcp.json` 的条目需重启宿主 |
+| 只设了用户级 `UV_CACHE_DIR`，MCP 仍报跨盘错误 | 宿主进程环境变量不热更新，子进程继承旧值 | 把 `UV_CACHE_DIR` 写进该条目的 `env`（向导已自动做），并重启 WorkBuddy |
 | `ImportError: DLL load failed while importing onnxruntime_pybind11_state` | 缺 VC++ 2015-2022 Redistributable（onnxruntime 的原生依赖） | `winget install Microsoft.VCRedist.2015+.x64`；与 mcp.json 无关 |
 | 改了 `mcp.json`，连接器列表毫无变化 | 宿主内存里是旧配置，磁盘已更新（stale config） | 重启 WorkBuddy 重读配置。**这与"连接器掉线"不是一回事**，见下一行 |
 | 配置没动过，某个连接器突然不可用 / Failed to reconnect | 进程崩了或网络中断，配置本身没问题 | 连接器页对该 server 点「重新连接」让宿主重生进程，**不必重启整个应用**；仍不行再按本表往下查 |
@@ -464,6 +472,7 @@ node scripts/probe_mcp_http.js --url "https://h/mcp?apikey=x" # URL 参数型，
 | `probe_mcp_http.js` | **streamableHttp** 四步实测（真对照 / session / tools/list / 真实调用），也是会话失效时的旁路客户端 | `0` 通过 / `1` 握手失败 / `2` 工具或调用失败 |
 | `lib.js` / `lang.js` | 共享工具：源码补丁、capabilities 硬化、运行时识别与依赖安装 | — |
 | `spawn-safe.js` | 共享启动器：Windows 上把 `npx`/`npm` 这类 `.cmd` 垫片转成 `node <npm-cli.js>` 启动，参数逐字保真（含空格路径、`mcp<2.0`） | — |
+| `check_uv_cache.js` | uv 缓存跨盘 junction 体检，给出安全的 `UV_CACHE_DIR`；scaffold 在装依赖前自动调用 | `0` 无风险 / `2` 发现跨盘链接 |
 
 ```bash
 NODE=C:/Users/<用户名>/.workbuddy/binaries/node/versions/<ver>/node.exe   # 自查：where node
@@ -488,6 +497,7 @@ WorkBuddy 只认 `~/.workbuddy/mcp.json`（单文件、用户级、无 project s
 
 - **互转时最容易错的三个字段**：① `type`（WorkBuddy）/ `transport`（Antigravity）/ 不带（Cursor）；② 本地与远端的类型取值写法；③ 键名 `mcpServers` 的位置（Claude Code 的 local scope 埋在 `projects[<path>].mcpServers` 里）。
 - **发出去之前先脱敏**：`scaffold_mcp.js --dry-run` 的输出已做脱敏（URL 里 `apikey=***`、其余凭据只留首尾），可直接贴给别人；但**直接发 `mcp.json` 原文件前务必手查**——里面的 key 是明文。
+- **删掉本机加固字段**：自动检测跨盘缓存后写入的 `env.UV_CACHE_DIR` 是本机绝对路径（如 `D:\...\uv_cache`），对方机器的盘符 / 目录不同，留着会指向不存在的路径。跨机分享时删除该字段即可；对方若也有跨盘缓存，其本机向导会自动重新推断。
 - 服务名规则各家一致：只用字母、数字、点、下划线、连字符。
 
 ---
